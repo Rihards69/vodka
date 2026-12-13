@@ -28,7 +28,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo check -p larp-shader -p larp-gpu --locked --all-targets
       - run: cargo test -p larp-shader --locked heap_first_lane
-      - run: cargo test --manifest-path launcher/src-tauri/Cargo.toml --locked config:: process::
+      - run: 'cargo test --manifest-path launcher/src-tauri/Cargo.toml --locked'
         continue-on-error: true
 
   release:
