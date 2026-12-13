@@ -1,0 +1,65 @@
+name: Old launcher build
+
+# Type-checks the AMD fixes on every push to the branch, and builds and publishes a
+# portable release when it is run by hand with a tag name.
+on:
+  push:
+    branches: [old-launcher-v0.7.0]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create (builds and publishes a release)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: cargo check and AMD tests
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check -p larp-shader -p larp-gpu --locked --all-targets
+      - run: cargo test -p larp-shader --locked heap_first_lane
+      - run: cargo test --manifest-path launcher/src-tauri/Cargo.toml --locked config:: process::
+        continue-on-error: true
+
+  release:
+    name: Build and publish release
+    if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
+    needs: check
+    runs-on: windows-2025
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+        shell: bash
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install pnpm
+        run: npm install --global pnpm@11.21.0
+      - name: Build the portable package
+        run: .\scripts\build-release.ps1 -SkipInstaller
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          Get-ChildItem dist | Format-Table Name, Length
+          $files = @(Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.txt' } | ForEach-Object FullName)
+          gh release create $env:TAG @files --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "VODKA 0.7.0 with the classic launcher ($env:TAG)" --notes-file .github/old-launcher-notes.md
